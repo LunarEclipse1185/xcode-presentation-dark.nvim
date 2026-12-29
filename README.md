@@ -1,131 +1,103 @@
-# Xcodedark Theme for Neovim
+# xcode-presentation-dark.nvim
 
-A neovim theme that mimics xcodedark from xcode16. I was inspired by xcode theme as I thought it was super clean in my iOS development course in university, so I decided to make a version that is kind of accurate for my main languages (Go, Typescript, and hopefully Java soon).
+A fork of [fraeso/xcodedark.nvim](https://github.com/fraeso/xcodedark.nvim) that adds a
+`presentation-dark` colorscheme derived from Xcode's built-in **Presentation (Dark)**
+theme, plus first-class 256-color support for terminals without truecolor (e.g. Apple
+Terminal).
 
-> **NOTE:** This theme works best in transparent mode as shown in the screenshots. For the best autocomplete experience with properly styled transparent menus, we highly recommend using [blink.cmp](https://github.com/saghen/blink.cmp) - the theme includes built-in integration that provides beautiful completion menus matching the Xcode aesthetic!
+The upstream `xcodedark` colorscheme is untouched; this fork only adds a sibling.
 
-## Language Previews
-### Go
-<img width="1512" height="982" alt="go" src="https://github.com/user-attachments/assets/83af0207-f1cc-4845-8902-4960664eba41" />
+## Repository layout
 
-### Elixir
-<img width="1512" height="982" alt="elixir" src="https://github.com/user-attachments/assets/30ba09be-e8bf-4a9b-8723-d16a06dec791" />
-
-### Typescript/React
-<img width="1512" height="982" alt="typescript" src="https://github.com/user-attachments/assets/4b63c07c-957d-4911-b0d1-e7a8eb7f9f6b" />
-
-### Java
-<img width="1512" height="982" alt="java" src="https://github.com/user-attachments/assets/fcb84c75-595a-4ed4-ae31-9d42a412b97f" />
-
-## Installation
-
-### LazyVim
-
-```lua
-{
-  "fraeso/xcodedark.nvim",
-  lazy = false,
-  priority = 1000,
-  config = function()
-    require("xcodedark").setup({
-      transparent = true, -- or false if you prefer solid background
-
-      integrations = {
-        telescope = true,
-        nvim_tree = true,
-        gitsigns = true,
-        bufferline = true,
-        incline = true,
-        lazygit = true,
-        which_key = true,
-        notify = true,
-        snacks = true,
-        blink = true,
-      },
-
-      terminal_colors = true,
-    })
-    vim.cmd.colorscheme("xcodedark")
-  end,
-}
+```
+colors/presentation-dark.lua        entry point (:colorscheme presentation-dark)
+lua/presentation-dark/              module (forked from lua/xcodedark/, retargeted palette)
+lua/presentation-dark/colors.lua    GENERATED palette - do not edit by hand
+tools/generate_colors.py            palette generator
+themes/Presentation (Dark).xccolortheme   source theme
+themes/Default (Dark).xccolortheme        basis theme (for background rescaling)
+showcase/tokens.lua                 every token class, for visual comparison
 ```
 
-### Packer.nvim
+## The approach
 
-```lua
-use {
-  "fraeso/xcodedark.nvim",
-  config = function()
-    require("xcodedark").setup({
-      transparent = true,
-    })
-    vim.cmd.colorscheme("xcodedark")
-  end
-}
+The palette is not hand-written; it is **derived** from the Xcode theme by
+`tools/generate_colors.py`, so it can be re-derived whenever the source changes.
+
+Each palette key falls into exactly one of four policies:
+
+1. **sourced** - take the color straight from a token in `Presentation (Dark)`.
+   e.g. `keyword` <- `xcode.syntax.keyword`, `info` <- `DVTScrollbarMarkerAnalyzerColor`,
+   `hint` <- `DVTScrollbarMarkerRuntimeIssueColor`, `border` <- `DVTMarkupTextBorderColor`.
+2. **alias** - no distinct source, but upstream collapses it onto another key, so we do
+   the same. e.g. `boolean` = `keyword`, `property` = `function_name`, `operator` = `fg`.
+3. **rescale** - a background shade with no source. Upstream's values were tuned against
+   Xcode's *Default (Dark)* background, so we rescale them by the per-channel ratio
+   between this theme's `bg` and that basis:
+   `bg_dark = bg * (upstream.bg_dark / basis)`, same for `bg_light`.
+4. **up** - no source and no upstream collapsing rule that applies; copy upstream's tuned
+   value verbatim (e.g. `search`, `diff_*`, `pmenu_bg`, `line_number`, `fg_alt`).
+
+Additional rules:
+
+- **Alpha** - any source color with `alpha < 1` is composited over the theme background
+  before conversion, so translucency is not silently dropped.
+- **Collapsing** - equality groups are kept the same as upstream where the source does
+  not contradict them (e.g. `terminal_blue` = `type`, `terminal_cyan` = `constant`).
+- **Diagnostics** - Xcode's four severities are Error / Warning / Analyzer / RuntimeIssue;
+  Neovim's are Error / Warn / Info / Hint, mapped as `info` <- Analyzer,
+  `hint` <- RuntimeIssue.
+
+Because the derivation is total, every key is either sourced, aliased, rescaled, or copied
+from upstream - there are no undefined slots.
+
+## Regenerating the palette
+
+Requires Python 3 (standard library only):
+
+```
+python3 tools/generate_colors.py
 ```
 
+This rewrites `lua/presentation-dark/colors.lua`.
 
-## Configuration
+## 256-color support
 
-### Default Options
+The theme is truecolor-first, like upstream. For terminals without 24-bit color, pair it
+with a runtime downsampler (a `ColorScheme`/Themify hook that converts each resolved
+highlight's `guifg`/`guibg` to the nearest xterm-256 index and turns `termguicolors` off).
+The companion shim used with this fork lives in the author's Neovim config
+(`lua/elena/colors256.lua`).
+
+## Usage
 
 ```lua
-require("xcodedark").setup({
-  -- Plugin integrations
-  integrations = {
-    telescope = true,        -- Telescope fuzzy finder
-    nvim_tree = true,        -- File explorer
-    gitsigns = true,         -- Git signs in gutter
-    bufferline = true,       -- Buffer/tab line
-    incline = true,          -- Floating filename
-    lazygit = true,          -- LazyGit integration
-    which_key = true,        -- Which-key popup
-    notify = true,           -- Notification popups
-    snacks = true,           -- Snacks.nvim picker
-    blink = true,            -- blink.cmp completion menu
-  },
+require("presentation-dark").setup({
+  transparent = false,
+  integrations = { telescope = true, nvim_tree = true, gitsigns = true },
+})
+vim.cmd.colorscheme("presentation-dark")
+```
 
-  -- Additional options
-  terminal_colors = true,          -- Set terminal colors
-  transparent = false,             -- Transparent background
-  color_overrides = {},            -- Override any color from the base palette
+To wire it into **Themify**, put the repo on `runtimepath` and register it as a local
+scheme (names without `/` are local):
+
+```lua
+vim.opt.rtp:append(vim.fn.expand("~/Programming/xcode-presentation-dark.nvim"))
+require("themify").setup({
+  { "presentation-dark" },
+  -- ...
 })
 ```
 
-### Transparent Background
+## Showcase
 
-For a transparent background that works with terminal transparency:
-
-```lua
-require("xcodedark").setup({
-  transparent = true,
-})
-```
-
-### Color Customization
-
-You can override any color from the base palette to customize the theme to your preferences:
-
-```lua
-require("xcodedark").setup({
-  color_overrides = {
-    keyword = "#E07AB2",     -- Less intense pink (original: #FF7AB2)
-    string = "#E07160",      -- Less intense coral red
-    bg = "#1a1b21",          -- Darker background
-    comment = "#6c7a89",     -- Different comment color
-  }
-})
-```
-
-Available colors to override can be found in [`lua/xcodedark/colors.lua`](lua/xcodedark/colors.lua).
-
-### blink.cmp Integration
-
-The theme includes built-in styling for [blink.cmp](https://github.com/saghen/blink.cmp). For configuration examples, see [`blink-completion.lua`](https://github.com/fraeso/dotfiles/tree/main/nvim) in my dotfiles.
+`showcase/tokens.lua` exercises keywords, comments (line/block/doc), LDoc annotations,
+strings (single/double/long/escaped), numbers (int/float/hex/hex-float), booleans/nil,
+every operator and punctuation class, functions/methods/varargs, table fields, control
+flow, labels/goto, and builtins - so you can compare token coverage visually.
 
 ## Acknowledgments
 
-Inspired by Xcode 16's Default Dark theme. Created during iOS development coursework when I fell in love with Xcode's clean syntax highlighting.
-
-*for developers who appreciate clean, consistent code highlighting*
-
+Upstream theme and module structure: [fraeso/xcodedark.nvim](https://github.com/fraeso/xcodedark.nvim).
+Palette derived from Xcode's "Presentation (Dark)" theme.
